@@ -73,13 +73,15 @@ export function describeBlock(el: HTMLElement): BlockDescriptor {
   const text = (el.textContent ?? "").trim();
 
   const hasCode = tag === "pre" || tag === "code" || el.querySelector(CODE_SELECTOR) !== null;
+  const prose = hasCode ? textWithout(el, CODE_SELECTOR) : text;
   const hasMath = el.querySelector(MATH_SELECTOR) !== null;
   const hasImage = el.querySelector(IMAGE_SELECTOR) !== null;
 
   return {
     kind: kindOf(el),
     text,
-    hasCodeOnly: hasCode && textWithout(el, CODE_SELECTOR) === "",
+    prose,
+    hasCodeOnly: hasCode && prose === "",
     hasMathOnly: hasMath && textWithout(el, MATH_SELECTOR) === "",
     isImageOnly: hasImage && textWithout(el, IMAGE_SELECTOR) === "",
     isLinkUrlOnly: text.length > 0 && URL_ONLY_RE.test(text),
@@ -102,7 +104,10 @@ export interface CollectedBlock {
 }
 
 /** Collect the translatable source blocks from a rendered reading container. */
-export function collectTranslatableBlocks(container: HTMLElement): CollectedBlock[] {
+export function collectTranslatableBlocks(
+  container: HTMLElement,
+  skipCyrillic = false
+): CollectedBlock[] {
   const out: CollectedBlock[] = [];
   for (const el of getTopLevelBlocks(container)) {
     // Skip our own injected translations (avoids recursive re-translation, since
@@ -110,7 +115,7 @@ export function collectTranslatableBlocks(container: HTMLElement): CollectedBloc
     // hidden off-screen pre-translation container.
     if (el.closest(`.${TRANSLATION_CLASS}, .${OFFSCREEN_CLASS}`)) continue;
     const descriptor = describeBlock(el);
-    if (isTranslatable(descriptor)) out.push({ el, descriptor });
+    if (isTranslatable(descriptor, skipCyrillic)) out.push({ el, descriptor });
   }
   return out;
 }
@@ -172,7 +177,8 @@ export async function collectSourceBlockTexts(
   app: App,
   markdown: string,
   host: HTMLElement,
-  component: Component
+  component: Component,
+  skipCyrillic = false
 ): Promise<string[]> {
   const div = host.createDiv({ cls: OFFSCREEN_CLASS });
   try {
@@ -181,7 +187,7 @@ export async function collectSourceBlockTexts(
     for (const el of getTopLevelBlocks(div)) {
       if (el.closest(`.${TRANSLATION_CLASS}`)) continue;
       const descriptor = describeBlock(el);
-      if (isTranslatable(descriptor)) seen.add(descriptor.text);
+      if (isTranslatable(descriptor, skipCyrillic)) seen.add(descriptor.text);
     }
     return Array.from(seen);
   } finally {

@@ -150,6 +150,41 @@ describe("TranslationController request boundary", () => {
     await vi.waitFor(() => expect(h.http).toHaveBeenCalledTimes(2));
   });
 
+  it("leaves Cyrillic blocks untouched in the view and out of whole-note requests", async () => {
+    const original = "<p>Запуск API <code>run all tests</code> https://example.org/docs</p>";
+    const visible = original + "<p>Check the файл</p>";
+    const h = createHarness(visible + "<p>Інший абзац</p><p>More text</p>", visible);
+    h.setSettings((s) => ({ ...s, targetLang: "ru", skipCyrillic: true }));
+    h.controller.toggleTranslate();
+
+    await vi.waitFor(() =>
+      expect(h.cache.get("More text", cacheIdentity(h.settings()), "ru")).toBeDefined()
+    );
+    const sent = h.http.mock.calls.map(([req]) => JSON.parse(req.body).messages[1].content);
+    expect(sent).toHaveLength(2);
+    expect(sent[0]).toContain("Check the файл");
+    expect(sent[1]).toContain("More text");
+    expect(sent.join(" ")).not.toMatch(/Запуск|Інший/);
+    expect(h.container.firstElementChild?.outerHTML).toBe(original);
+    expect(h.container.querySelectorAll(".it-translation")).toHaveLength(1);
+  });
+
+  it("does not inject an old cached translation after enabling the filter", async () => {
+    const h = createHarness("<p>Це приклад</p>");
+    h.setSettings((s) => ({ ...s, targetLang: "uk" }));
+    h.controller.toggleTranslate();
+    await vi.waitFor(() => expect(h.container.querySelector(".it-translation")).not.toBeNull());
+
+    h.setSettings((s) => ({ ...s, skipCyrillic: true }));
+    h.controller.onProviderConfigChanged();
+    expect(h.container.querySelector(".it-translation")).toBeNull();
+    h.controller.toggleTranslate();
+    await vi.waitFor(() => expect(obsidian.notice).toHaveBeenCalled());
+    expect(h.container.querySelector(".it-translation, .it-source")).toBeNull();
+    expect(h.container.textContent).toBe("Це приклад");
+    expect(h.http).toHaveBeenCalledTimes(1);
+  });
+
   it("translates visible text first and excludes it from whole-document misses", async () => {
     const h = createHarness("<p>Hello</p><p>World</p>", "<p>Hello</p>");
 

@@ -43,6 +43,7 @@ import {
   isConfigured,
   cacheIdentity,
   getActivePresetSettings,
+  shouldSkipCyrillic,
   translationResultSignature,
 } from "../settings";
 
@@ -402,13 +403,13 @@ export class TranslationController {
     if (!st.active) return;
     if (allowNetwork && this.syncing.has(active.path)) return;
     const failed = this.failedTexts.get(active.path);
-    const targetLang = this.getSettings().targetLang;
-    const blocks = collectTranslatableBlocks(active.container).filter((b) => {
+    const settings = this.getSettings();
+    const skipCyrillic = shouldSkipCyrillic(settings);
+    const blocks = collectTranslatableBlocks(active.container, skipCyrillic).filter((b) => {
       const sib = b.el.nextElementSibling;
       if (sib && sib.hasClass(TRANSLATION_CLASS)) return false;
       if (failed && failed.has(b.descriptor.text)) return false;
-      if (isLikelyTargetLanguage(b.descriptor.text, targetLang)) return false; // already target lang
-      return true;
+      return !isLikelyTargetLanguage(b.descriptor.text, settings.targetLang);
     });
     if (blocks.length === 0) return;
 
@@ -421,7 +422,7 @@ export class TranslationController {
         blocks,
         active.container,
         active.path,
-        this.getSettings(),
+        settings,
         st,
         allowNetwork
       );
@@ -451,7 +452,8 @@ export class TranslationController {
         this.app,
         active.view.getViewData(),
         active.view.contentEl,
-        this.component
+        this.component,
+        shouldSkipCyrillic(settings)
       );
     } catch {
       return;
@@ -463,7 +465,7 @@ export class TranslationController {
     // Skip blocks already written in the target language (no request needed).
     const translatable = texts.filter((t) => !isLikelyTargetLanguage(t, targetLang));
     if (translatable.length === 0) {
-      new Notice("Already in the target language — nothing to translate.");
+      new Notice("No blocks left to translate.");
       return;
     }
     const failedSet = this.failedTexts.get(active.path);

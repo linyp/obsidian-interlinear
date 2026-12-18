@@ -32,6 +32,8 @@ export interface BlockDescriptor {
   kind: BlockKind;
   /** textContent (will be trimmed by the rules). */
   text: string;
+  /** Text without inline code, used only for script detection. */
+  prose?: string;
   /** Block is, or contains only, code / preformatted content. */
   hasCodeOnly: boolean;
   /** Block is only math (inline/block formula). */
@@ -83,8 +85,14 @@ export function classifyBlock(b: BlockDescriptor): Classification {
 }
 
 /** Convenience predicate. */
-export function isTranslatable(b: BlockDescriptor): boolean {
-  return classifyBlock(b).translatable;
+export function isTranslatable(b: BlockDescriptor, skipCyrillic = false): boolean {
+  if (!classifyBlock(b).translatable) return false;
+  if (!skipCyrillic) return true;
+
+  // Explicit opt-in for mixed notes. Leave the actual request text intact.
+  const prose = (b.prose ?? b.text).replace(/(?:https?:\/\/|www\.)\S+/giu, " ");
+  const { total, byScript } = scriptTokenCounts(prose);
+  return total === 0 || (byScript.get("Cyrillic") ?? 0) * 2 < total;
 }
 
 // --- "already in the target language?" heuristic ---------------------------

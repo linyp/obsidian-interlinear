@@ -152,6 +152,7 @@ Open **Settings → Interlinear**:
 | Model _(LLM only)_ | `deepseek-v4-flash` | |
 | Test connection | — | Sends one tiny request to verify the credentials and endpoint. |
 | Target language | `zh-CN` | First-class presets include `zh-CN`, `zh-TW`, `en`, `ja`, `ko`, `vi`, and more; custom BCP-47-style codes are also accepted. |
+| Skip Cyrillic blocks | Off | For Russian (`ru`) and Ukrainian (`uk`) targets, leave blocks with at least 50% Cyrillic words untouched. Inline code and URLs are excluded from the count. Keep this off when translating between languages that share Cyrillic. |
 | Default display mode | Bilingual | |
 | Translation style | Border | Border / quote / muted / dashed underline / learning mask. |
 | Floating button | Mobile only | Always / mobile only / never. |

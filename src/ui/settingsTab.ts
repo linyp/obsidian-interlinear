@@ -341,6 +341,19 @@ export class InterlinearSettingTab extends PluginSettingTab {
     }
 
     new Setting(containerEl)
+      .setName("Skip Cyrillic blocks")
+      .setDesc(
+        "For Russian and Ukrainian targets, skip blocks with at least 50% Cyrillic words. " +
+        "Leave off when translating between languages that use Cyrillic."
+      )
+      .addToggle((toggle) =>
+        toggle.setValue(this.plugin.settings.skipCyrillic).onChange(async (value) => {
+          this.plugin.settings.skipCyrillic = value;
+          await this.plugin.saveSettings();
+        })
+      );
+
+    new Setting(containerEl)
       .setName("Default display mode")
       .setDesc("How translations are shown after the first translate.")
       .addDropdown((dropdown) =>
