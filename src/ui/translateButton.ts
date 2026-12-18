@@ -92,7 +92,6 @@ export class TranslationController {
   private readonly busyCount = new Map<string, number>();
   /** Batch progress per note while busy ("Translating done/total…"). */
   private readonly progress = new Map<string, { done: number; total: number }>();
-  private readonly syncing = new Set<string>();
   private readonly failedTexts = new Map<string, Set<string>>();
   /** Containers that already have the tap-to-reveal listener (mobile). */
   private readonly tapBound = new WeakSet<HTMLElement>();
@@ -161,7 +160,7 @@ export class TranslationController {
         this.app.workspace.getActiveViewOfType(MarkdownView)?.file === file
     );
     this.live = session;
-    this.paint();
+    this.busyStart(path);
     try {
       const data = await this.app.vault.cachedRead(file);
       const metadata = this.app.metadataCache.getFileCache(file);
@@ -175,6 +174,8 @@ export class TranslationController {
       this.stopLive();
       this.paint();
       new Notice("Wait for Obsidian to save and index this note, then translate again.");
+    } finally {
+      this.busyEnd(path);
     }
   }
 
@@ -218,7 +219,9 @@ export class TranslationController {
   /** Button ①/⌥A: translate, or toggle translation ↔ original once translated. */
   toggleTranslate(): void {
     const editor = this.liveView();
+    // All entry points share this guard, including the command palette.
     if (editor) {
+      if (this.isBusy(editor.path)) return;
       void this.toggleLive(editor);
       return;
     }
@@ -227,6 +230,7 @@ export class TranslationController {
       new Notice("Open a note in Reading view or Live Preview to use Interlinear.");
       return;
     }
+    if (this.isBusy(active.path)) return;
     const st = this.stateFor(active.path);
     if (!st.active) {
       this.activate(active);
@@ -347,7 +351,7 @@ export class TranslationController {
     this.observe(active.container);
     this.applyView(active, st);
     this.paint();
-    this.runTranslation(active, st);
+    void this.runTranslation(active, st);
   }
 
   /** Re-trigger after a partial failure: retry the blocks that failed last time
@@ -358,21 +362,27 @@ export class TranslationController {
     this.observe(active.container);
     this.applyView(active, st);
     this.paint();
-    this.runTranslation(active, st);
+    void this.runTranslation(active, st);
   }
 
   /** Run visible work first, then pre-translate remaining whole-document misses. */
-  private runTranslation(active: ActiveReading, st: FileState): void {
+  private async runTranslation(active: ActiveReading, st: FileState): Promise<void> {
     this.failedTexts.delete(active.path); // re-attempt previously-failed blocks
     const resultSignature = translationResultSignature(this.getSettings());
     const sourceSignature = this.sourceSignature(active);
     st.resultSignature = resultSignature;
     st.sourceSignature = sourceSignature;
-    void (async () => {
+    // Stay busy across both phases, including the off-screen Markdown render.
+    this.busyStart(active.path);
+    try {
       await this.syncVisible(active, st, true);
       if (!this.isRunCurrent(active, st, resultSignature, sourceSignature)) return;
       await this.pretranslateWholeDoc(active, st, resultSignature, sourceSignature);
-    })();
+    } catch (err) {
+      new Notice("Translation failed: " + errorMessage(err));
+    } finally {
+      this.busyEnd(active.path);
+    }
   }
 
   private ensureConfigured(): boolean {
@@ -476,7 +486,6 @@ export class TranslationController {
     allowNetwork: boolean
   ): Promise<void> {
     if (!st.active) return;
-    if (allowNetwork && this.syncing.has(active.path)) return;
     const failed = this.failedTexts.get(active.path);
     const targetLang = this.getSettings().targetLang;
     const blocks = collectTranslatableBlocks(active.container).filter((b) => {
@@ -488,10 +497,6 @@ export class TranslationController {
     });
     if (blocks.length === 0) return;
 
-    if (allowNetwork) {
-      this.syncing.add(active.path);
-      this.busyStart(active.path);
-    }
     try {
       await this.translateBatch(
         blocks,
@@ -503,11 +508,6 @@ export class TranslationController {
       );
     } catch (err) {
       new Notice("Translation failed: " + errorMessage(err));
-    } finally {
-      if (allowNetwork) {
-        this.syncing.delete(active.path);
-        this.busyEnd(active.path);
-      }
     }
   }
 
@@ -640,6 +640,7 @@ export class TranslationController {
 
     // Each task injects its blocks (and clears their spinners) as it completes.
     const tasks = chunks.map((chunk) => async () => {
+      if (!st.active) return; // Clear translations also stops queued visible batches.
       const translations = await provider.translate(chunk.map((s) => s.text));
       this.bumpProgressDone(path);
       for (let j = 0; j < chunk.length; j++) {
@@ -805,6 +806,7 @@ export class TranslationController {
       }
       this.translateBtn.toggleClass("is-disabled", !available);
       this.translateBtn.toggleClass("is-busy", busy);
+      this.translateBtn.setAttribute("aria-disabled", String(!available || busy));
 
       if (this.modeIconEl) setIcon(this.modeIconEl, modeIcon);
       if (this.modeLabelEl) {
@@ -817,6 +819,7 @@ export class TranslationController {
     if (this.fabEl) {
       if (this.fabMainIcon) setIcon(this.fabMainIcon, mainIcon);
       this.fabMainBtn?.toggleClass("is-busy", busy);
+      this.fabMainBtn?.setAttribute("aria-disabled", String(!available || busy));
       if (this.fabProgressEl) this.fabProgressEl.textContent = progressText ?? "";
       this.fabEl.toggleClass("has-progress", progressText !== null);
       if (this.fabModeIcon) setIcon(this.fabModeIcon, modeIcon);

@@ -192,7 +192,9 @@ Open **Settings → Interlinear**:
    in the lower-right (mobile). It collects the translatable paragraphs,
    translates the whole note, and shows live progress while batches are in
    flight.
-3. Click again to toggle the **translation ↔ original**.
+3. While a translation is running, repeated clicks are ignored. Use **Interlinear:
+   Clear translations** to stop queued work. After completion, click again to
+   toggle the **translation ↔ original**.
 4. Use the small **mode** button (or the status-bar one) to toggle
    **bilingual ↔ translation-only** (instant — no new requests). In
    translation-only mode, hover (desktop) or tap (mobile) a translation to peek

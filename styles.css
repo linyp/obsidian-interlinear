@@ -229,6 +229,11 @@
   height: 15px;
 }
 
+.it-fab-main.is-busy,
+.it-sb-translate.is-busy {
+  cursor: progress;
+}
+
 .it-fab-btn.is-busy .it-fab-icon {
   animation: it-spin 0.7s linear infinite;
 }
