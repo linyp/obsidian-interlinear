@@ -64,10 +64,12 @@ by paragraph, as bilingual or translation-only.
   `MutationObserver` injects cached translations into each block the instant it
   renders as you scroll.
 - **Skips what shouldn't be translated:** code blocks, math, image-only blocks,
-  bare URLs, pure symbol/number blocks, and blocks safely recognized as already in
-  a distinctive-script target language (`zh`, `ja`, `ko`, `th`, `he`, or `el`).
-  Shared-script targets such as English or Vietnamese are translated conservatively
-  because a script alone cannot distinguish languages that use the same alphabet.
+  bare URLs, pure symbol/number blocks, and blocks already in the target language.
+  Interlinear checks the selected language locally before requesting a translation.
+  It uses script checks for Chinese, Japanese, Korean, Thai, Hebrew and Greek,
+  and [ELD](https://github.com/nitotm/efficient-language-detector-js#languages)
+  for 54 more languages, including English, French, Russian and Ukrainian.
+  Uncertain matches and unsupported targets still go to the translator.
 - **Pluggable backend** behind a `TranslationProvider` interface, with **service
   presets** across two families and a **Test connection** button in settings:
   - **LLM** (default): DeepSeek, OpenAI, SiliconFlow, Ollama, or any custom
@@ -152,7 +154,6 @@ Open **Settings → Interlinear**:
 | Model _(LLM only)_ | `deepseek-v4-flash` | |
 | Test connection | — | Sends one tiny request to verify the credentials and endpoint. |
 | Target language | `zh-CN` | First-class presets include `zh-CN`, `zh-TW`, `en`, `ja`, `ko`, `vi`, and more; custom BCP-47-style codes are also accepted. |
-| Skip Cyrillic blocks | Off | For Russian (`ru`) and Ukrainian (`uk`) targets, leave blocks with at least 50% Cyrillic words untouched. Inline code and URLs are excluded from the count. Keep this off when translating between languages that share Cyrillic. |
 | Default display mode | Bilingual | |
 | Translation style | Border | Border / quote / muted / dashed underline / learning mask. |
 | Floating button | Mobile only | Always / mobile only / never. |

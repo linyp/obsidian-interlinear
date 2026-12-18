@@ -213,7 +213,6 @@ export interface InterlinearSettings {
   service: TranslationPresetId;
   defaultDisplayMode: DisplayMode;
   targetLang: string;
-  skipCyrillic: boolean;
   /** Where the in-view floating button is shown (mobile has no status bar). */
   showFab: FabVisibility;
   /** Visual theme for injected translations. */
@@ -244,7 +243,6 @@ export const DEFAULT_SETTINGS: InterlinearSettings = {
   service: "deepseek",
   defaultDisplayMode: "bilingual",
   targetLang: "zh-CN",
-  skipCyrillic: false,
   // Mobile has no status bar, so the FAB is the entry point there; desktop
   // defaults to the status-bar buttons (FAB opt-in via "always").
   showFab: "mobile",
@@ -448,7 +446,6 @@ function normalizeNewSettings(raw: unknown): InterlinearSettings {
     defaultDisplayMode:
       record.defaultDisplayMode === "translation-only" ? "translation-only" : "bilingual",
     targetLang: nonEmptyOr(record.targetLang, DEFAULT_SETTINGS.targetLang),
-    skipCyrillic: record.skipCyrillic === true,
     showFab: oneOf(record.showFab, FAB_VISIBILITIES, DEFAULT_SETTINGS.showFab),
     translationStyle: oneOf(
       record.translationStyle,
@@ -745,14 +742,9 @@ export function cacheIdentity(s: InterlinearSettings): string {
   return promptContext ? `${llm.model}:prompt:${hashContent(promptContext)}` : llm.model;
 }
 
-/** Accept ua as a custom target alias alongside the standard Ukrainian code uk. */
-export function shouldSkipCyrillic(s: InterlinearSettings): boolean {
-  return s.skipCyrillic && /^(ru|uk|ua)(?:[-_]|$)/i.test(s.targetLang.trim());
-}
-
 /** Identity of a rendered translation result, excluding credentials/rate knobs. */
 export function translationResultSignature(s: InterlinearSettings): string {
-  return JSON.stringify([cacheIdentity(s), s.targetLang, shouldSkipCyrillic(s)]);
+  return JSON.stringify([cacheIdentity(s), s.targetLang]);
 }
 
 /** The active service's translation-affecting config (credentials + language). */
@@ -782,5 +774,5 @@ function activeServiceConfig(s: InterlinearSettings): unknown {
  * fields can't affect the next request.
  */
 export function providerConfigSignature(s: InterlinearSettings): string {
-  return JSON.stringify([s.service, activeServiceConfig(s), shouldSkipCyrillic(s)]);
+  return JSON.stringify([s.service, activeServiceConfig(s)]);
 }

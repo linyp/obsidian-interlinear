@@ -92,15 +92,28 @@ describe("isLikelyTargetLanguage", () => {
     expect(isLikelyTargetLanguage("This is English.", "ko")).toBe(false);
   });
 
-  it("does NOT skip for shared-script (Latin/Cyrillic) targets — avoids wrongly skipping a different same-script language", () => {
-    expect(isLikelyTargetLanguage("A normal English sentence.", "en")).toBe(false);
-    expect(isLikelyTargetLanguage("Ceci est un paragraphe en français.", "en")).toBe(false);
-    expect(isLikelyTargetLanguage("Đây là một đoạn văn tiếng Việt.", "vi")).toBe(false);
-    expect(isLikelyTargetLanguage("Это предложение на русском языке.", "ru")).toBe(false);
+  it.each([
+    ["A normal English sentence.", "en", "fr"],
+    ["Ceci est un paragraphe en français.", "fr", "en"],
+    ["Đây là một đoạn văn tiếng Việt.", "vi", "en"],
+    ["Este documento contém informações sobre as atividades realizadas durante o ano.", "pt-BR", "es"],
+    ["Это предложение на русском языке.", " RU_ru ", "uk"],
+    ["Це речення написано українською мовою.", "uk", "ru"],
+    ["تحتوي هذه الصفحة على معلومات حول كيفية استخدام البرنامج.", "ar", "fa"],
+    ["این صفحه شامل اطلاعاتی درباره نحوه استفاده از برنامه در رایانه شما است.", "fa", "ar"],
+  ])("recognizes %s only for the matching target", (text, target, other) => {
+    expect(isLikelyTargetLanguage(text, target)).toBe(true);
+    expect(isLikelyTargetLanguage(text, other)).toBe(false);
+  });
+
+  it("does not infer a language from an uncertain result or a URL", () => {
+    expect(isLikelyTargetLanguage("Привет", "ru")).toBe(false);
+    expect(isLikelyTargetLanguage("https://example.org/this-is-an-english-paragraph", "en")).toBe(false);
   });
 
   it("returns false for unknown target languages (translate to be safe)", () => {
-    expect(isLikelyTargetLanguage("anything 任何", "xx-YY")).toBe(false);
+    expect(isLikelyTargetLanguage("A normal English sentence.", "xx-YY")).toBe(false);
+    expect(isLikelyTargetLanguage("123", "")).toBe(false);
   });
 
   it("returns false when there are no letters", () => {

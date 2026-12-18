@@ -106,7 +106,7 @@ export interface CollectedBlock {
 /** Collect the translatable source blocks from a rendered reading container. */
 export function collectTranslatableBlocks(
   container: HTMLElement,
-  skipCyrillic = false
+  targetLang?: string
 ): CollectedBlock[] {
   const out: CollectedBlock[] = [];
   for (const el of getTopLevelBlocks(container)) {
@@ -115,7 +115,7 @@ export function collectTranslatableBlocks(
     // hidden off-screen pre-translation container.
     if (el.closest(`.${TRANSLATION_CLASS}, .${OFFSCREEN_CLASS}`)) continue;
     const descriptor = describeBlock(el);
-    if (isTranslatable(descriptor, skipCyrillic)) out.push({ el, descriptor });
+    if (isTranslatable(descriptor, targetLang)) out.push({ el, descriptor });
   }
   return out;
 }
@@ -178,7 +178,7 @@ export async function collectSourceBlockTexts(
   markdown: string,
   host: HTMLElement,
   component: Component,
-  skipCyrillic = false
+  targetLang?: string
 ): Promise<string[]> {
   const div = host.createDiv({ cls: OFFSCREEN_CLASS });
   try {
@@ -187,7 +187,7 @@ export async function collectSourceBlockTexts(
     for (const el of getTopLevelBlocks(div)) {
       if (el.closest(`.${TRANSLATION_CLASS}`)) continue;
       const descriptor = describeBlock(el);
-      if (isTranslatable(descriptor, skipCyrillic)) seen.add(descriptor.text);
+      if (isTranslatable(descriptor, targetLang)) seen.add(descriptor.text);
     }
     return Array.from(seen);
   } finally {

@@ -30,7 +30,6 @@ import {
   SHOW_SOURCE_CLASS,
   TRANSLATION_CLASS,
 } from "../render/postProcessor";
-import { isLikelyTargetLanguage } from "../core/blockRules";
 import { hashContent } from "../core/hash";
 import { chunkByBudget, Segment } from "../core/segmentation";
 import { runPool } from "../core/rateLimiter";
@@ -43,7 +42,6 @@ import {
   isConfigured,
   cacheIdentity,
   getActivePresetSettings,
-  shouldSkipCyrillic,
   translationResultSignature,
 } from "../settings";
 
@@ -403,13 +401,12 @@ export class TranslationController {
     if (!st.active) return;
     if (allowNetwork && this.syncing.has(active.path)) return;
     const failed = this.failedTexts.get(active.path);
-    const settings = this.getSettings();
-    const skipCyrillic = shouldSkipCyrillic(settings);
-    const blocks = collectTranslatableBlocks(active.container, skipCyrillic).filter((b) => {
+    const targetLang = this.getSettings().targetLang;
+    const blocks = collectTranslatableBlocks(active.container, targetLang).filter((b) => {
       const sib = b.el.nextElementSibling;
       if (sib && sib.hasClass(TRANSLATION_CLASS)) return false;
       if (failed && failed.has(b.descriptor.text)) return false;
-      return !isLikelyTargetLanguage(b.descriptor.text, settings.targetLang);
+      return true;
     });
     if (blocks.length === 0) return;
 
@@ -422,7 +419,7 @@ export class TranslationController {
         blocks,
         active.container,
         active.path,
-        settings,
+        this.getSettings(),
         st,
         allowNetwork
       );
@@ -446,14 +443,15 @@ export class TranslationController {
     const settings = this.getSettings();
     if (!isConfigured(settings)) return;
 
-    let texts: string[];
+    const { targetLang } = settings;
+    let translatable: string[];
     try {
-      texts = await collectSourceBlockTexts(
+      translatable = await collectSourceBlockTexts(
         this.app,
         active.view.getViewData(),
         active.view.contentEl,
         this.component,
-        shouldSkipCyrillic(settings)
+        targetLang
       );
     } catch {
       return;
@@ -461,11 +459,8 @@ export class TranslationController {
     if (!this.isRunCurrent(active, st, resultSignature, sourceSignature)) return;
 
     const cacheId = cacheIdentity(settings);
-    const { targetLang } = settings;
-    // Skip blocks already written in the target language (no request needed).
-    const translatable = texts.filter((t) => !isLikelyTargetLanguage(t, targetLang));
     if (translatable.length === 0) {
-      new Notice("No blocks left to translate.");
+      new Notice("Already in the target language — nothing to translate.");
       return;
     }
     const failedSet = this.failedTexts.get(active.path);

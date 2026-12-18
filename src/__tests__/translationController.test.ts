@@ -150,11 +150,13 @@ describe("TranslationController request boundary", () => {
     await vi.waitFor(() => expect(h.http).toHaveBeenCalledTimes(2));
   });
 
-  it("leaves Cyrillic blocks untouched in the view and out of whole-note requests", async () => {
-    const original = "<p>Запуск API <code>run all tests</code> https://example.org/docs</p>";
-    const visible = original + "<p>Check the файл</p>";
-    const h = createHarness(visible + "<p>Інший абзац</p><p>More text</p>", visible);
-    h.setSettings((s) => ({ ...s, targetLang: "ru", skipCyrillic: true }));
+  it("leaves target-language blocks intact in the view and out of whole-note requests", async () => {
+    const original = "<p>Прочитайте <strong>инструкцию</strong> перед началом работы. " +
+      "<code>read the file and run the tests before starting the application</code> https://example.org/docs</p>";
+    const visible = original + "<p>Налаштування програми можна змінити в будь-який час.</p>";
+    const hidden = "<p>Другая часть этой заметки тоже написана на русском языке.</p><p>More text</p>";
+    const h = createHarness(visible + hidden, visible);
+    h.setSettings((s) => ({ ...s, targetLang: "ru" }));
     h.controller.toggleTranslate();
 
     await vi.waitFor(() =>
@@ -162,27 +164,24 @@ describe("TranslationController request boundary", () => {
     );
     const sent = h.http.mock.calls.map(([req]) => JSON.parse(req.body).messages[1].content);
     expect(sent).toHaveLength(2);
-    expect(sent[0]).toContain("Check the файл");
+    expect(sent[0]).toContain("Налаштування");
     expect(sent[1]).toContain("More text");
-    expect(sent.join(" ")).not.toMatch(/Запуск|Інший/);
+    expect(sent.join(" ")).not.toMatch(/Прочитайте|Другая часть/);
     expect(h.container.firstElementChild?.outerHTML).toBe(original);
     expect(h.container.querySelectorAll(".it-translation")).toHaveLength(1);
   });
 
-  it("does not inject an old cached translation after enabling the filter", async () => {
-    const h = createHarness("<p>Це приклад</p>");
-    h.setSettings((s) => ({ ...s, targetLang: "uk" }));
+  it("ignores stale translations when the note is already in the target language", async () => {
+    const text = "Ceci est un paragraphe en français.";
+    const h = createHarness("<p>" + text + "</p>");
+    h.setSettings((s) => ({ ...s, targetLang: "fr" }));
+    h.cache.set(text, cacheIdentity(h.settings()), "fr", "Old translation");
     h.controller.toggleTranslate();
-    await vi.waitFor(() => expect(h.container.querySelector(".it-translation")).not.toBeNull());
 
-    h.setSettings((s) => ({ ...s, skipCyrillic: true }));
-    h.controller.onProviderConfigChanged();
-    expect(h.container.querySelector(".it-translation")).toBeNull();
-    h.controller.toggleTranslate();
     await vi.waitFor(() => expect(obsidian.notice).toHaveBeenCalled());
     expect(h.container.querySelector(".it-translation, .it-source")).toBeNull();
-    expect(h.container.textContent).toBe("Це приклад");
-    expect(h.http).toHaveBeenCalledTimes(1);
+    expect(h.container.textContent).toBe(text);
+    expect(h.http).not.toHaveBeenCalled();
   });
 
   it("translates visible text first and excludes it from whole-document misses", async () => {

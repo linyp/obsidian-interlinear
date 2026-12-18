@@ -17,7 +17,6 @@ import {
   normalizeLlmEndpointFieldOnBlur,
   cacheIdentity,
   translationResultSignature,
-  shouldSkipCyrillic,
   providerConfigSignature,
   PROVIDER_PRESETS,
   MT_SERVICE_PRESETS,
@@ -591,21 +590,6 @@ describe("selectPreset", () => {
     expect(getActiveLlmSettings(selectPreset(s, "deepseek"))?.apiKey).toBe("sk-keep");
     expect(s.targetLang).toBe("en");
     expect(getActiveLlmSettings(selectPreset(s, "deepseek"))?.customInstructions).toBe("glossary");
-  });
-});
-
-describe("Cyrillic block filter", () => {
-  it("only opts in for Russian and Ukrainian targets", () => {
-    const base = normalizeSettings({ targetLang: "ru" });
-    expect(shouldSkipCyrillic(base)).toBe(false);
-    const enabled = normalizeSettings({ ...base, skipCyrillic: true });
-    for (const targetLang of ["ru", "RU-ru", "uk", "uk_UA", "ua"]) {
-      expect(shouldSkipCyrillic({ ...enabled, targetLang })).toBe(true);
-    }
-    expect(shouldSkipCyrillic({ ...enabled, targetLang: "en" })).toBe(false);
-    expect(providerConfigSignature(enabled)).not.toBe(providerConfigSignature(base));
-    expect(translationResultSignature(enabled)).not.toBe(translationResultSignature(base));
-    expect(cacheIdentity(enabled)).toBe(cacheIdentity(base));
   });
 });
 
