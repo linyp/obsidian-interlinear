@@ -31,14 +31,14 @@ by paragraph, as bilingual or translation-only.
   the registered Markdown post-processor is a network-free boundary, while the DOM
   adapter handles Obsidian's virtualized reading view. Close and reopen the note and
   the file on disk is byte-for-byte unchanged.
-- **Never auto-translates.** Opening/switching notes, layout changes, scrolling, and
-  settings changes never send a translation request. Translation runs **only** when
+- **Explicit start.** Opening/switching notes, layout changes, scrolling, and
+  settings changes never send a translation request. Translation starts **only** when
   you explicitly click the floating / status-bar button (or run the command).
 - **BYOK, zero telemetry.** Your credentials live only in vault-local plugin
   settings files: `data.json` and, after a settings migration, the one-time
   `data.backup.json` (both ignored by this repository). They are never hard-coded,
   never logged, and never sent anywhere except to the translation endpoint you configure.
-- **Reading view only** (MVP). No edit/Live-Preview translation.
+- **Live Preview** can refresh edited paragraphs while translation is active.
 
 ## Features
 
@@ -187,16 +187,25 @@ Open **Settings → Interlinear**:
 
 ## Use
 
-1. Open a note and switch to **reading view**.
+1. Open a note in **Reading view** or **Live Preview**.
 2. Click **Translate** in the status bar (desktop) or the **floating button**
    in the lower-right (mobile). It collects the translatable paragraphs,
    translates the whole note, and shows live progress while batches are in
    flight.
-3. Click again to toggle the **translation ↔ original**.
+3. While a translation is running, repeated clicks are ignored. Use **Interlinear:
+   Clear translations** to stop queued work. After completion, click again to
+   toggle the **translation ↔ original**.
 4. Use the small **mode** button (or the status-bar one) to toggle
    **bilingual ↔ translation-only** (instant — no new requests). In
    translation-only mode, hover (desktop) or tap (mobile) a translation to peek
    at its original.
+
+In **Live Preview**, hover over a translation to see the original above it.
+Blocks spanning multiple Markdown lines keep the original visible above the
+translation, even in translation-only mode. Click to edit the Markdown. The original stays visible while the caret or selection is
+in that paragraph. After you move on and Obsidian indexes the edit, Interlinear
+sends the changed, uncached text to the configured provider. Click Translate
+again, clear translations or leave the editor to end the live session.
 
 Commands (Command Palette, shown under the **Interlinear:** prefix). No default
 hotkey is set (per community guidelines) — bind your own under
@@ -293,7 +302,7 @@ credentials row in the settings tab. PRs welcome!
 
 ## Limitations (MVP)
 
-- Reading view only — no editing/Live-Preview translation.
+- Live Preview displays plain-text translations of paragraphs, headings, quotes and list items. Complex blocks such as tables, embeds and linked paragraphs stay in the original. Source mode is unchanged.
 - Lists and tables are translated as a single block (best-effort). A flat
   list's translation is re-rendered as a list; nested structure is not
   reconstructed.

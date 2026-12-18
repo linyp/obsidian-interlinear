@@ -140,6 +140,7 @@
    a flicker loop. `.it-source:hover` latches the reveal: once shown, the source
    (now under the cursor) keeps itself visible, so there's no feedback loop. */
 .it-mode-translation-only .it-source:has(+ .it-translation:hover),
+.it-mode-translation-only .cm-line .it-source:has(~ .it-translation:hover),
 .it-mode-translation-only .it-source:hover,
 .it-mode-translation-only .it-source:has(+ .it-translation.it-show-source) {
   display: revert;
@@ -229,6 +230,11 @@
   height: 15px;
 }
 
+.it-fab-main.is-busy,
+.it-sb-translate.is-busy {
+  cursor: progress;
+}
+
 .it-fab-btn.is-busy .it-fab-icon {
   animation: it-spin 0.7s linear infinite;
 }
@@ -281,4 +287,21 @@
 
 .it-insecure-warning:empty {
   display: none;
+}
+
+/* Keep the editor's native list wrapping. CodeMirror may insert cursor
+   buffers between a source mark and its translation. */
+.it-mode-translation-only .cm-line .it-source:not(:has(~ .it-translation)) {
+  display: revert;
+}
+.cm-line .it-translation {
+  box-decoration-break: clone;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+.it-mode-bilingual .cm-line .it-translation,
+.cm-line:not(:has(.it-source)) .it-translation,
+.cm-line:has(.it-source:hover, .it-translation:hover) .it-translation {
+  display: block;
 }

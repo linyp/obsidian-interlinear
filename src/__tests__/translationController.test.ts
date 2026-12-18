@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { EditorView } from "@codemirror/view";
+import { editorInfoField, editorLivePreviewField } from "obsidian";
 import { installObsidianDomHelpers } from "./domTestSetup";
 
 const obsidian = vi.hoisted(() => ({
@@ -8,17 +10,22 @@ const obsidian = vi.hoisted(() => ({
   setIcon: vi.fn(),
 }));
 
-vi.mock("obsidian", () => ({
-  MarkdownRenderer: { render: obsidian.render },
-  MarkdownView: class {},
-  Notice: class {
-    constructor(message: string, timeout?: number) {
-      obsidian.notice(message, timeout);
-    }
-  },
-  Platform: { isMobile: false },
-  setIcon: obsidian.setIcon,
-}));
+vi.mock("obsidian", async () => {
+  const { StateField } = await import("@codemirror/state");
+  return {
+    editorLivePreviewField: StateField.define({ create: () => true, update: v => v }),
+    editorInfoField: StateField.define({ create: () => ({}), update: v => v }),
+    MarkdownRenderer: { render: obsidian.render },
+    MarkdownView: class {},
+    Notice: class {
+      constructor(message: string, timeout?: number) {
+        obsidian.notice(message, timeout);
+      }
+    },
+    Platform: { isMobile: false },
+    setIcon: obsidian.setIcon,
+  };
+});
 
 import { TranslationController } from "../ui/translateButton";
 import { TranslationCache } from "../translator/cache";
@@ -38,6 +45,8 @@ interface Harness {
   container: HTMLElement;
   viewContainer: HTMLElement;
   http: ReturnType<typeof vi.fn<(req: HttpRequestSpec) => Promise<HttpResponseLike>>>;
+  openEditor(): EditorView;
+  read: ReturnType<typeof vi.fn<() => Promise<string>>>;
   setMarkdown(markdown: string): void;
   setSettings(update: (current: InterlinearSettings) => InterlinearSettings): void;
   settings(): InterlinearSettings;
@@ -62,15 +71,27 @@ function createHarness(markdown: string, visibleHtml = markdown): Harness {
   container.innerHTML = visibleHtml;
   const contentEl = document.createElement("div");
   const viewContainer = document.createElement("div");
+  let editing = false;
+  const read = vi.fn(async () => currentMarkdown);
   const view = {
+    editor: {},
     file: { path: "note.md" },
     previewMode: { containerEl: container },
     containerEl: viewContainer,
     contentEl,
-    getMode: () => "preview",
+    getMode: () => editing ? "source" : "preview",
     getViewData: () => currentMarkdown,
   };
   const app = {
+    vault: { cachedRead: read },
+    metadataCache: {
+      getFileCache: () => ({
+        sections: currentMarkdown.split("\n").map((text, line) => ({
+          type: "paragraph",
+          position: { start: { line, col: 0 }, end: { line, col: text.length } },
+        })),
+      }),
+    },
     workspace: {
       getActiveViewOfType: () => view,
     },
@@ -93,17 +114,25 @@ function createHarness(markdown: string, visibleHtml = markdown): Harness {
     }
   );
 
-  return {
-    controller: new TranslationController({
-      app: app as never,
-      component: component as never,
-      http,
-      getSettings: () => settings,
-      cache,
-    }),
+  const controller = new TranslationController({
+    app: app as never,
+    component: component as never,
+    http,
+    getSettings: () => settings,
     cache,
-    container,
-    viewContainer,
+  });
+  return {
+    controller, cache, container, viewContainer, read,
+    openEditor() {
+      editing = true;
+      const parent = contentEl.appendChild(document.createElement("div"));
+      parent.classList.add("markdown-source-view");
+      return new EditorView({
+        parent, doc: currentMarkdown,
+        extensions: [editorLivePreviewField, editorInfoField.init(() => view as never),
+          controller.editorExtension],
+      });
+    },
     http,
     setMarkdown(next: string) {
       currentMarkdown = next;
@@ -124,6 +153,71 @@ beforeEach(() => {
 });
 
 describe("TranslationController request boundary", () => {
+  it("ignores repeated Live Preview starts during indexing and while batches are in flight", async () => {
+    const h = createHarness("First paragraph\nSecond paragraph");
+    const cm = h.openEditor();
+    h.setSettings(s => updateActivePreset({ ...s, showFab: "always" },
+      { maxSegmentsPerBatch: 1, concurrency: 1, minIntervalMs: 0 }));
+    const bar = document.createElement("div");
+    h.controller.mountStatusBar(bar);
+    h.controller.syncActiveView();
+    const button = bar.querySelector<HTMLElement>(".it-sb-translate")!;
+    const fab = h.viewContainer.querySelector<HTMLElement>(".it-fab-main")!;
+    let finish!: () => void;
+    h.http.mockImplementationOnce(req => new Promise(resolve => {
+      finish = () => resolve(responseFor(req));
+    }));
+    try {
+      button.click();
+      fab.click();
+      h.controller.toggleTranslate();
+      await vi.waitFor(() => expect(h.http).toHaveBeenCalledTimes(1));
+      for (let i = 0; i < 10; i++) {
+        button.click();
+        fab.click();
+        h.controller.toggleTranslate();
+      }
+      await new Promise(resolve => window.setTimeout(resolve, 0));
+      expect(h.read).toHaveBeenCalledTimes(1);
+      expect(h.http).toHaveBeenCalledTimes(1);
+      expect(button.textContent).toContain("0/2");
+      expect(fab.textContent).toBe("0/2");
+      expect(fab.getAttribute("aria-disabled")).toBe("true");
+      finish();
+      await vi.waitFor(() => expect(button.textContent).toBe("Translated"));
+      expect(h.http).toHaveBeenCalledTimes(2);
+      expect(h.cache.size).toBe(2);
+      expect(fab.getAttribute("aria-disabled")).toBe("false");
+      fab.click();
+      expect(button.textContent).toBe("Translate");
+    } finally {
+      h.controller.clearActiveView();
+      cm.destroy();
+    }
+  });
+
+  it("keeps Reading view locked between visible batches and off-screen rendering", async () => {
+    const h = createHarness("<p>Hello</p><p>More</p>", "<p>Hello</p>");
+    const bar = document.createElement("div");
+    h.controller.mountStatusBar(bar);
+    const render = obsidian.render.getMockImplementation()!;
+    let finish!: () => void;
+    obsidian.render.mockImplementation(async (app, text, target, ...rest) => {
+      if (target.hasClass("it-offscreen-render")) {
+        await new Promise<void>(resolve => { finish = resolve; });
+      }
+      return render(app, text, target, ...rest);
+    });
+    h.controller.toggleTranslate();
+    await vi.waitFor(() => expect(finish).toBeDefined());
+    h.controller.toggleTranslate();
+    expect(bar.textContent).toContain("Translating");
+    expect(h.container.hasClass("it-reveal-off")).toBe(false);
+    finish();
+    await vi.waitFor(() => expect(bar.textContent).toContain("Translated"));
+    expect(h.http).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps the status bar and FAB on the same explicit translation flow", async () => {
     const h = createHarness("<p>Hello</p>");
     h.setSettings((current) => ({ ...current, showFab: "always" }));
@@ -223,8 +317,10 @@ describe("TranslationController request boundary", () => {
     await vi.waitFor(() => expect(h.http).toHaveBeenCalledTimes(2));
   });
 
-  it("does not continue into whole-note work after the user clears an in-flight run", async () => {
-    const h = createHarness("<p>Hello</p><p>World</p>", "<p>Hello</p>");
+  it("stops queued visible and whole-note work after clearing an in-flight run", async () => {
+    const h = createHarness("<p>Hello</p><p>World</p><p>Hidden</p>", "<p>Hello</p><p>World</p>");
+    h.setSettings(s => updateActivePreset(s,
+      { maxSegmentsPerBatch: 1, concurrency: 1, minIntervalMs: 0 }));
     let finishVisible!: () => void;
     h.http.mockImplementationOnce(
       (req) =>
@@ -236,10 +332,14 @@ describe("TranslationController request boundary", () => {
     h.controller.toggleTranslate();
     await vi.waitFor(() => expect(h.http).toHaveBeenCalledTimes(1));
     h.controller.clearActiveView();
+    h.controller.toggleTranslate(); // wait for the in-flight response before allowing a restart
     finishVisible();
     await new Promise((resolve) => window.setTimeout(resolve, 0));
 
     expect(h.http).toHaveBeenCalledTimes(1);
     expect(h.container.querySelector(".it-translation")).toBeNull();
+    h.controller.toggleTranslate();
+    await vi.waitFor(() => expect(h.cache.size).toBe(3));
+    expect(h.http).toHaveBeenCalledTimes(3);
   });
 });
