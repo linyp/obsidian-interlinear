@@ -30,7 +30,6 @@ import {
   SHOW_SOURCE_CLASS,
   TRANSLATION_CLASS,
 } from "../render/postProcessor";
-import { isLikelyTargetLanguage } from "../core/blockRules";
 import { hashContent } from "../core/hash";
 import { chunkByBudget, Segment } from "../core/segmentation";
 import { runPool } from "../core/rateLimiter";
@@ -403,11 +402,10 @@ export class TranslationController {
     if (allowNetwork && this.syncing.has(active.path)) return;
     const failed = this.failedTexts.get(active.path);
     const targetLang = this.getSettings().targetLang;
-    const blocks = collectTranslatableBlocks(active.container).filter((b) => {
+    const blocks = collectTranslatableBlocks(active.container, targetLang).filter((b) => {
       const sib = b.el.nextElementSibling;
       if (sib && sib.hasClass(TRANSLATION_CLASS)) return false;
       if (failed && failed.has(b.descriptor.text)) return false;
-      if (isLikelyTargetLanguage(b.descriptor.text, targetLang)) return false; // already target lang
       return true;
     });
     if (blocks.length === 0) return;
@@ -445,13 +443,15 @@ export class TranslationController {
     const settings = this.getSettings();
     if (!isConfigured(settings)) return;
 
-    let texts: string[];
+    const { targetLang } = settings;
+    let translatable: string[];
     try {
-      texts = await collectSourceBlockTexts(
+      translatable = await collectSourceBlockTexts(
         this.app,
         active.view.getViewData(),
         active.view.contentEl,
-        this.component
+        this.component,
+        targetLang
       );
     } catch {
       return;
@@ -459,9 +459,6 @@ export class TranslationController {
     if (!this.isRunCurrent(active, st, resultSignature, sourceSignature)) return;
 
     const cacheId = cacheIdentity(settings);
-    const { targetLang } = settings;
-    // Skip blocks already written in the target language (no request needed).
-    const translatable = texts.filter((t) => !isLikelyTargetLanguage(t, targetLang));
     if (translatable.length === 0) {
       new Notice("Already in the target language — nothing to translate.");
       return;

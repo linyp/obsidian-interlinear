@@ -7,6 +7,8 @@
  * adapter (Milestone 3) that feeds these predicates.
  */
 
+import { eld } from "eld/extrasmall";
+
 export type BlockKind =
   | "p"
   | "h1"
@@ -32,6 +34,8 @@ export interface BlockDescriptor {
   kind: BlockKind;
   /** textContent (will be trimmed by the rules). */
   text: string;
+  /** Text without inline code, used only for language detection. */
+  prose?: string;
   /** Block is, or contains only, code / preformatted content. */
   hasCodeOnly: boolean;
   /** Block is only math (inline/block formula). */
@@ -82,21 +86,17 @@ export function classifyBlock(b: BlockDescriptor): Classification {
   return { translatable: true };
 }
 
-/** Convenience predicate. */
-export function isTranslatable(b: BlockDescriptor): boolean {
-  return classifyBlock(b).translatable;
+/** Both the reading view and whole-note pre-translation use the same filter. */
+export function isTranslatable(b: BlockDescriptor, targetLang?: string): boolean {
+  if (!classifyBlock(b).translatable) return false;
+  return !targetLang || !isLikelyTargetLanguage(b.prose ?? b.text, targetLang);
 }
 
 // --- "already in the target language?" heuristic ---------------------------
-//
-// Same-language detection is only RELIABLE across distinct scripts. A block in a
-// language-distinctive script (CJK, Thai, Hebrew, Greek) is almost certainly that
-// language, so we can skip it. For scripts SHARED by many languages (Latin →
-// en/fr/de/…, Cyrillic → ru/uk/…, Arabic → ar/fa/…, Devanagari → hi/mr/…) the
-// script cannot identify the language, so we DON'T skip (translate) — otherwise a
-// French block would be wrongly skipped when the target is English. Telling those
-// apart needs a real language detector; this heuristic stays deliberately safe.
-//
+
+// Ignore URLs, email addresses and alphanumeric codes during detection only.
+eld.enableTextCleanup(true);
+
 // Counting is per token: each CJK/Thai character is one token, each run of letters
 // in an alphabetic script is one (word) token — so a Chinese sentence with a few
 // English terms still reads as mostly-Chinese.
@@ -162,8 +162,7 @@ function scriptTokenCounts(text: string): { total: number; byScript: Map<ScriptB
 }
 
 /** Target languages whose script reliably identifies them (safe to skip). */
-function distinctiveTarget(targetLang: string): "zh" | "ja" | "ko" | "th" | "he" | "el" | null {
-  const base = targetLang.trim().toLowerCase().split(/[-_]/)[0];
+function distinctiveTarget(base: string): "zh" | "ja" | "ko" | "th" | "he" | "el" | null {
   switch (base) {
     case "zh":
       return "zh";
@@ -179,19 +178,23 @@ function distinctiveTarget(targetLang: string): "zh" | "ja" | "ko" | "th" | "he"
     case "el":
       return "el";
     default:
-      return null; // shared-script or unknown language → can't tell apart → translate
+      return null;
   }
 }
 
 /**
- * Heuristic: is the text already in the target language? Reliable only for
- * language-distinctive scripts; returns false (→ translate) for shared-script
- * targets (Latin/Cyrillic/Arabic/…) and unknown languages, so a different
- * same-script language is never wrongly skipped.
+ * Keep the script checks for distinctive targets, even on short text.
+ * For shared scripts, require a reliable language match before skipping.
  */
 export function isLikelyTargetLanguage(text: string, targetLang: string, threshold = 0.7): boolean {
-  const t = distinctiveTarget(targetLang);
-  if (!t) return false;
+  const base = targetLang.trim().toLowerCase().split(/[-_]/)[0];
+  if (!base) return false;
+  const t = distinctiveTarget(base);
+  if (!t) {
+    const result = eld.detect(text);
+    return result.language === (base === "ua" ? "uk" : base) && result.isReliable();
+  }
+
   const { total, byScript } = scriptTokenCounts(text);
   if (total === 0) return false;
   const n = (s: ScriptBucket): number => byScript.get(s) ?? 0;

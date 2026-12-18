@@ -64,10 +64,12 @@ by paragraph, as bilingual or translation-only.
   `MutationObserver` injects cached translations into each block the instant it
   renders as you scroll.
 - **Skips what shouldn't be translated:** code blocks, math, image-only blocks,
-  bare URLs, pure symbol/number blocks, and blocks safely recognized as already in
-  a distinctive-script target language (`zh`, `ja`, `ko`, `th`, `he`, or `el`).
-  Shared-script targets such as English or Vietnamese are translated conservatively
-  because a script alone cannot distinguish languages that use the same alphabet.
+  bare URLs, pure symbol/number blocks, and blocks already in the target language.
+  Interlinear checks the selected language locally before requesting a translation.
+  It uses script checks for Chinese, Japanese, Korean, Thai, Hebrew and Greek,
+  and [ELD](https://github.com/nitotm/efficient-language-detector-js#languages)
+  for 54 more languages, including English, French, Russian and Ukrainian.
+  Uncertain matches and unsupported targets still go to the translator.
 - **Pluggable backend** behind a `TranslationProvider` interface, with **service
   presets** across two families and a **Test connection** button in settings:
   - **LLM** (default): DeepSeek, OpenAI, SiliconFlow, Ollama, or any custom
