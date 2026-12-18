@@ -19,11 +19,11 @@ const SETTINGS_MIGRATION_NOTICE =
   "Interlinear upgraded its settings format and kept a local backup as data.backup.json. If you sync plugin settings, update Interlinear on every device before changing settings; mixed versions and downgrades are not supported.";
 
 /**
- * Interlinear — reading-mode interlinear translation for Obsidian.
+ * Interlinear — translation in Reading view and Live Preview.
  *
  * Composition root. Hard constraints enforced here:
  *  - The markdown post-processor NEVER translates / hits the network.
- *  - Translation runs ONLY via the FAB / status bar / a command (never on note open).
+ *  - Only an explicit action starts translation. A live session can refresh edited blocks.
  *  - Settings persist to data.json (with data.backup.json retained after a schema
  *    migration), the translation cache to cache.json — all in the plugin folder;
  *    note bodies are never written.
@@ -61,6 +61,8 @@ export default class InterlinearPlugin extends Plugin {
       getSettings: () => this.settings,
       cache: this.cache,
     });
+    this.registerEditorExtension(this.controller.editorExtension);
+    this.controller.registerEditorEvents();
     this.controller.mountStatusBar(this.addStatusBarItem());
 
     this.settingTab = new InterlinearSettingTab(this.app, this);

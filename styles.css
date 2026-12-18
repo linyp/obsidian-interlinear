@@ -282,3 +282,16 @@
 .it-insecure-warning:empty {
   display: none;
 }
+
+/* Live Preview widgets leave the underlying editor text untouched. */
+.it-editor-translation {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+.it-editor-bilingual .it-editor-translation {
+  display: block;
+  padding-inline-start: 0.6em;
+  border-inline-start: 2px solid var(--background-modifier-border);
+  color: var(--text-muted);
+}
