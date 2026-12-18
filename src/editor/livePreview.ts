@@ -1,5 +1,6 @@
 import { EditorView, ViewUpdate } from "@codemirror/view";
 import { CachedMetadata, MarkdownView, Notice, editorInfoField, editorLivePreviewField } from "obsidian";
+import { applyDisplayMode, applyTranslationStyle, clearDisplayClasses } from "../render/postProcessor";
 import { cacheIdentity, DisplayMode, InterlinearSettings } from "../settings";
 import type { TranslationCache } from "../translator/cache";
 import { editorBlocks, SourceBlock } from "./blocks";
@@ -80,7 +81,7 @@ export class LivePreview {
     return !this.stopped && this.current() && this.cm.state.field(previewField, false) !== undefined;
   }
 
-  draw(): void {
+  private draw(): void {
     if (!this.valid()) return;
     const blocks: TranslatedBlock[] = [];
     if (this.indexedDoc === this.cm.state.doc) {
@@ -91,8 +92,12 @@ export class LivePreview {
     } else {
       blocks.push(...this.cm.state.field(previewField).blocks);
     }
-    this.cm.dom.classList.toggle("it-editor-bilingual", this.mode === "bilingual");
-    this.cm.dispatch({ effects: showBlocks.of({ blocks, mode: this.mode }) });
+    this.cm.dispatch({ effects: showBlocks.of(blocks) });
+  }
+
+  applyStyle(style: InterlinearSettings["translationStyle"]): void {
+    applyDisplayMode(this.cm.dom, this.mode);
+    applyTranslationStyle(this.cm.dom, style);
   }
 
   private schedule(): void {
@@ -123,9 +128,9 @@ export class LivePreview {
   stop(): void {
     this.stopped = true;
     window.clearTimeout(this.timer);
-    this.cm.dom.classList.remove("it-editor-bilingual");
+    clearDisplayClasses(this.cm.dom);
     if (this.cm.state.field(previewField, false)) {
-      this.cm.dispatch({ effects: showBlocks.of({ blocks: [], mode: this.mode }) });
+      this.cm.dispatch({ effects: showBlocks.of([]) });
     }
   }
 }

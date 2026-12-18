@@ -140,6 +140,7 @@
    a flicker loop. `.it-source:hover` latches the reveal: once shown, the source
    (now under the cursor) keeps itself visible, so there's no feedback loop. */
 .it-mode-translation-only .it-source:has(+ .it-translation:hover),
+.it-mode-translation-only .cm-line .it-source:has(~ .it-translation:hover),
 .it-mode-translation-only .it-source:hover,
 .it-mode-translation-only .it-source:has(+ .it-translation.it-show-source) {
   display: revert;
@@ -288,22 +289,19 @@
   display: none;
 }
 
-/* Live Preview widgets leave the underlying editor text untouched. */
-.it-editor-translation {
-  /* Keep the list marker on the first line and the border continuous on wrap. */
-  display: inline-block;
-  vertical-align: top;
-  box-sizing: border-box;
-  /* Obsidian rounds the hanging indent, but list markers can be fractional. */
-  max-inline-size: calc(100% - 1px);
-  padding-inline-start: 0.6em;
-  border-inline-start: 2px solid var(--background-modifier-border);
+/* Keep the editor's native list wrapping. CodeMirror may insert cursor
+   buffers between a source mark and its translation. */
+.it-mode-translation-only .cm-line .it-source:not(:has(~ .it-translation)) {
+  display: revert;
+}
+.cm-line .it-translation {
+  box-decoration-break: clone;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   cursor: text;
 }
-.it-editor-bilingual .it-editor-translation {
+.it-mode-bilingual .cm-line .it-translation,
+.cm-line:not(:has(.it-source)) .it-translation,
+.cm-line:has(.it-source:hover, .it-translation:hover) .it-translation {
   display: block;
-  max-inline-size: none;
-  color: var(--text-muted);
 }

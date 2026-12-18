@@ -219,3 +219,7 @@ export function applyTranslationStyle(container: HTMLElement, style: Translation
   for (const cls of ALL_STYLE_CLASSES) container.removeClass(cls);
   container.addClass(STYLE_CLASS_PREFIX + style);
 }
+
+export function clearDisplayClasses(container: HTMLElement): void {
+  container.classList.remove(MODE_BILINGUAL_CLASS, MODE_TRANSLATION_ONLY_CLASS, ...ALL_STYLE_CLASSES);
+}

@@ -200,8 +200,9 @@ Open **Settings → Interlinear**:
    translation-only mode, hover (desktop) or tap (mobile) a translation to peek
    at its original.
 
-In **Live Preview**, hover over a translation to reveal the original. Click to
-edit the Markdown. The original stays visible while the caret or selection is
+In **Live Preview**, hover over a translation to see the original above it.
+Blocks spanning multiple Markdown lines keep the original visible above the
+translation, even in translation-only mode. Click to edit the Markdown. The original stays visible while the caret or selection is
 in that paragraph. After you move on and Obsidian indexes the edit, Interlinear
 sends the changed, uncached text to the configured provider. Click Translate
 again, clear translations or leave the editor to end the live session.

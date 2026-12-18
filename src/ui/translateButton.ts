@@ -160,6 +160,7 @@ export class TranslationController {
         this.app.workspace.getActiveViewOfType(MarkdownView)?.file === file
     );
     this.live = session;
+    session.applyStyle(settings.translationStyle);
     this.busyStart(path);
     try {
       const data = await this.app.vault.cachedRead(file);
@@ -200,6 +201,7 @@ export class TranslationController {
   syncActiveView(): void {
     const editor = this.liveView();
     if (this.live && (this.live.cm !== editor?.cm || this.live.path !== editor.path)) this.stopLive();
+    this.live?.applyStyle(this.getSettings().translationStyle);
     const active = this.getActiveReading();
     const st = active ? this.stateFor(active.path) : null;
     if (active && st?.active && st.resultSignature !== translationResultSignature(this.getSettings())) {
@@ -253,7 +255,7 @@ export class TranslationController {
   toggleMode(): void {
     if (this.live) {
       this.live.mode = this.live.mode === "bilingual" ? "translation-only" : "bilingual";
-      this.live.draw();
+      this.live.applyStyle(this.getSettings().translationStyle);
       this.paint();
       return;
     }
